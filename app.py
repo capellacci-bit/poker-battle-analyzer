@@ -1,19 +1,25 @@
 import streamlit as st
+import pandas as pd
+import plotly.graph_objects as go
 
-# --- PROTEZIONE PASSWORD ---
+# 1. Controllo password immediato
 if "authenticated" not in st.session_state:
     st.session_state["authenticated"] = False
 
 if not st.session_state["authenticated"]:
-    st.title("🔐 Accesso Demo Riservato")
-    pwd = st.text_input("Password:", type="password")
+    st.title("🔐 Accesso Demo")
+    pwd = st.text_input("Inserisci Password:", type="password")
     if st.button("Entra"):
-        if pwd == "poker2026": 
+        if pwd == "poker2026":
             st.session_state["authenticated"] = True
             st.rerun()
         else:
-            st.error("Password errata")
-    st.stop() 
+            st.error("Sbagliata")
+    st.stop() # L'app si ferma qui se non sei loggato
+
+# 2. Solo dopo il login carichi il resto
+st.write("Benvenuto nella demo!")
+# ... resto del tuo codice (Tab, ecc.)
 
 # --- DOPO QUESTA RIGA INCOLLA IL RESTO DEL TUO CODICE ---
 import pandas as pd
@@ -945,4 +951,5 @@ with tab5:
         except Exception as e:
 
             st.error(f"Errore: {e}")
+
 
