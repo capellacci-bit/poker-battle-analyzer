@@ -1,4 +1,29 @@
 import streamlit as st
+
+# --- INIZIO BLOCCO PASSWORD ---
+def check_password():
+    if "authenticated" not in st.session_state:
+        st.session_state["authenticated"] = False
+
+    if not st.session_state["authenticated"]:
+        st.title("🔐 Accesso Demo Riservato")
+        st.write("Inserisci la password per accedere al tool di analisi.")
+        
+        pwd = st.text_input("Password:", type="password")
+        if st.button("Entra"):
+            # La password che i tuoi amici dovranno inserire
+            if pwd == "poker2026": 
+                st.session_state["authenticated"] = True
+                st.rerun()
+            else:
+                st.error("Password errata. Riprova.")
+        return False
+    return True
+
+if not check_password():
+    st.stop() 
+# --- FINE BLOCCO PASSWORD ---
+import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
 import os, re
@@ -921,4 +946,5 @@ with tab5:
                         st.progress(rb['TOTAL_BET']/100)
 
         except Exception as e:
+
             st.error(f"Errore: {e}")
