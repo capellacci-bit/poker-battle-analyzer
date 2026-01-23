@@ -1,27 +1,24 @@
 import streamlit as st
 
-# --- INIZIO BLOCCO PASSWORD ---
-def check_password():
-    if "authenticated" not in st.session_state:
-        st.session_state["authenticated"] = False
+# --- PROTEZIONE PASSWORD ---
+if "authenticated" not in st.session_state:
+    st.session_state["authenticated"] = False
 
-    if not st.session_state["authenticated"]:
-        st.title("🔐 Accesso Demo Riservato")
-        st.write("Inserisci la password per accedere al tool di analisi.")
-        
-        pwd = st.text_input("Password:", type="password")
-        if st.button("Entra"):
-            # La password che i tuoi amici dovranno inserire
-            if pwd == "poker2026": 
-                st.session_state["authenticated"] = True
-                st.rerun()
-            else:
-                st.error("Password errata. Riprova.")
-        return False
-    return True
-
-if not check_password():
+if not st.session_state["authenticated"]:
+    st.title("🔐 Accesso Demo Riservato")
+    pwd = st.text_input("Password:", type="password")
+    if st.button("Entra"):
+        if pwd == "poker2026": 
+            st.session_state["authenticated"] = True
+            st.rerun()
+        else:
+            st.error("Password errata")
     st.stop() 
+
+# --- DOPO QUESTA RIGA INCOLLA IL RESTO DEL TUO CODICE ---
+import pandas as pd
+import plotly.graph_objects as go
+# ... resto del codice ...
 # --- FINE BLOCCO PASSWORD ---
 import streamlit as st
 import pandas as pd
@@ -948,3 +945,4 @@ with tab5:
         except Exception as e:
 
             st.error(f"Errore: {e}")
+
