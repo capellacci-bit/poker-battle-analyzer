@@ -43,6 +43,23 @@ Le mani forti ma "lente" (es. set su board secco) possono checkare una parte del
 - BDFD con due carte del seme (BDFD_2CARD) vale più di quella con una (BDFD_1CARD) perché arriva al colore più spesso con mani migliori.
 - Le mani con equity ma che la realizzano male (OOP, mani dominate) tendono a puntare o foldare più che a chiamare.
 
+## 4bis. Realizzazione dell'equity (EQR) e pot share
+
+L'equity dice quanto vincerebbe una mano se le carte uscissero tutte senza più puntate. Nessuna mano la incassa così: chi è OOP, chi ha una mano dominata o senza progetti ne perde una parte (folda prima dello showdown, paga senza farsi pagare); chi è IP o ha mani con potenziale di nuts ne prende di più (value dalle mani peggiori, fold equity). La realizzazione misura questa differenza.
+
+- **Formule** (stesse nell'app, nello script e nel solver preflop):
+  - **EQR = EV ÷ (equity × pot del nodo)**;
+  - **pot share = EV ÷ pot = equity × EQR**.
+  L'EV è nella convenzione di Pio: la quota del pot attuale che la mano si porta a casa, al netto di quello che deve ancora investire (le EV dei due range sommano circa al pot, meno il rake).
+- **Lettura**: 100% = incassa esattamente la sua equity; sotto = la perde in parte; sopra = guadagna più della sua equity. Valori ben sopra il 100% sono normali per le mani forti con stack profondi (KK su K72 al 200%: vincerà anche i soldi che devono ancora entrare).
+- **Su un gruppo di mani** (classe, cella, range) si fa il rapporto delle somme pesate per le combo che arrivano al nodo, non la media delle EQR delle combo. **Sotto il 5% di equity** l'EQR non vuol dire niente: non si usa.
+- **Per azione**: EQR dell'azione = EV dell'azione ÷ (equity attuale × pot). Fold = 0%. Confrontare le EQR delle azioni di una mano dice quale linea le fa realizzare meglio la stessa equity.
+- **Regola delle pot odds corretta**: davanti a una puntata C con pot P (puntata compresa), il call rende se **equity × EQR del call ≥ C ÷ (P + C)**, con l'EQR misurata nel pot dopo il call. L'equity da sola sopravvaluta i call OOP e con mani dominate, e sottovaluta quelli IP e con mani che fanno nuts nascosti.
+- **Cosa alza la realizzazione**: posizione (IP), iniziativa e vantaggio di range, potenziale di nuts e progetti forti (suited, connessi), mani che non sono dominate, SPR basso per le mani forti.
+- **Cosa la abbassa**: giocare OOP, mani dominate (A debole offsuit, Kx con kicker basso), mani "a metà" senza progetti, SPR alto con mani marginali, range molto capped contro range polarizzati.
+- **Preflop**: la realizzazione spiega gran parte delle difese della BB e degli open del BTN. Il nostro solver preflop la calcola giocando il postflop, senza fattori fissi; la diagnostica stampa l'EQR per mano di ogni azione che vede il flop.
+- **Nelle spiegazioni** dichiara sempre EQR e pot share del range (entrambi i giocatori), delle classi e delle azioni quando ci sono EV ed equity. I valori tipici (per posizione, tipo di pot, classe di mano) si prendono dalle soluzioni esatte, non a memoria: finché non li abbiamo misurati, scrivili come da verificare.
+
 ## 5. Indifferenza e strategie miste
 
 - Una mano mista (es. 55% bet / 45% check) di solito ha EV quasi uguale tra le azioni: le due linee vanno bene. L'euristica pratica è scegliere una delle due in modo semplice (es. "bet le combo con BDFD, check le altre").

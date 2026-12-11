@@ -7,6 +7,10 @@
 - `references/principi-teorici.md`: principi generali per spiegare il solver.
 - `references/formati-pio.md`: formati noti (dall'app) e da verificare.
 
+## Fatto (11/12/2026)
+- Realizzazione dell'equity (EQR) e pot share in tutta la skill: formule e regole in `principi-teorici.md` §4bis, flusso in `SKILL.md`, calcolo in `analizza_spot.py --pot` (range, classi, azioni). Provato sull'esempio finto con una colonna di equity aggiunta.
+- Le stesse formule sono nell'app postflop (vista B6) e nella diagnostica del solver preflop.
+
 ## Manca
 1. **Un export reale di Pio per combo** (il formato in `formati-pio.md` §3 è un'ipotesi): serve per collaudare il parser.
 2. **PioLens**: non trovato in GitHub, Drive o Gmail. Serve il codice o la cartella per riusarne il parser.
@@ -17,4 +21,4 @@
 7. Installare la skill nell'account (cartella da zippare e caricare come le altre skill).
 
 ## Decisioni dell'utente
-(nessuna ancora)
+- 11/12/2026: la realizzazione dell'equity è molto importante ovunque (postflop, preflop, euristiche) e va calcolata bene.

@@ -20,6 +20,16 @@ Uso:
     python analizza_spot.py --board Ks7d2d --csv strategia.csv
     python analizza_spot.py --board Ks7d2d --azione "Bet 33=b33.txt" --azione "Check=chk.txt"
     python analizza_spot.py ... --json > analisi.json
+    python analizza_spot.py --board Ks7d2d --csv strategia.csv --pot 5.5
+
+Realizzazione dell'equity (serve --pot, il pot del nodo in bb, e nel CSV
+EV ed equity per combo):
+  EQR = EV ÷ (equity × pot); pot share = EV ÷ pot = equity × EQR.
+  EV è nella convenzione di Pio: quota del pot attuale che la mano si porta
+  a casa, al netto di quanto deve ancora investire (le EV dei due range
+  sommano circa al pot). Su un gruppo: somme pesate (rapporto delle somme).
+  Sotto il 5% di equity l'EQR non si calcola. EQR per azione = EV
+  dell'azione ÷ (equity × pot); fold = 0.
 """
 import argparse
 import csv
@@ -141,6 +151,36 @@ SENZA_COPPIA = {"ACE_HIGH", "KING_HIGH", "NOTHING"}
 PRIORITA_PROGETTI = ["COMBO_DRAW", "NUT_FLUSH_DRAW", "FLUSH_DRAW", "8OUT_STRAIGHT_DRAW", "4OUT_STRAIGHT_DRAW"]
 
 
+EQ_MIN = 0.05  # sotto questa equity l'EQR non vuol dire niente
+
+
+def ev_mano(r, azioni):
+    """EV della combo: colonna EV totale se c'è, altrimenti media delle EV per azione pesata sulle frequenze."""
+    if r.get("ev_tot") is not None:
+        return r["ev_tot"]
+    evs = r["ev_az"]
+    if azioni and all(a in evs for a in azioni if r["freq"].get(a, 0) > 0):
+        return sum(r["freq"][a] / 100 * evs[a] for a in azioni if r["freq"].get(a, 0) > 0)
+    return None
+
+
+def realizzazione(rs, azioni, pot, peso_az=None):
+    """EQR e pot share di un gruppo di combo; peso_az = azione: pesa anche per la frequenza dell'azione."""
+    v = e = w = 0.0
+    for r in rs:
+        ev = ev_mano(r, azioni) if peso_az is None else r["ev_az"].get(peso_az, 0.0 if peso_az.lower().startswith("fold") else None)
+        if ev is None or r["equity"] is None:
+            continue
+        k = (r["peso"] or 1) * (1 if peso_az is None else r["freq"].get(peso_az, 0) / 100)
+        if k <= 0:
+            continue
+        v += k * ev; e += k * r["equity"]; w += k
+    if not w or not pot:
+        return None, None
+    eq = e / w
+    return (round(v / w / (eq * pot), 3) if eq >= EQ_MIN else None), round(v / w / pot, 3)
+
+
 def classe(info):
     """Mano fatta se c'è almeno una coppia, altrimenti il progetto migliore."""
     if info["categoria"] in SENZA_COPPIA:
@@ -150,9 +190,23 @@ def classe(info):
     return f"{info['categoria']} {info['kicker']}" if info["kicker"] else info["categoria"]
 
 
-def analizza(combos, board):
+def analizza(combos, board, pot=None):
     normalizza_percentuali(combos)
     azioni = list(next(iter(combos.values()))["freq"].keys())
+    # EV: colonna "EV" = EV della combo; "EV <azione>" = EV di quell'azione. Equity in 0-1.
+    eqs = [d["equity"] for d in combos.values() if d["equity"] is not None]
+    eq_f = 0.01 if eqs and max(eqs) > 1.0001 else 1.0
+    for d in combos.values():
+        if d["equity"] is not None:
+            d["equity"] *= eq_f
+        d["ev_tot"] = None; d["ev_az"] = {}
+        for k, v in d["ev"].items():
+            nome = re.sub(r"^\s*ev\b\s*", "", k, flags=re.I).strip()
+            if not nome or nome.lower() in ("totale", "total", "tot"):
+                d["ev_tot"] = v
+            else:
+                m = next((a for a in azioni if a.lower() == nome.lower()), None)
+                d["ev_az"][m or nome] = v
     righe = []
     for c, d in combos.items():
         if d["peso"] is not None and d["peso"] <= 0:
@@ -180,9 +234,15 @@ def analizza(combos, board):
         for r in rs:
             for k, v in r["ev"].items():
                 ev[k].append(v)
+        q, sh = realizzazione(rs, azioni, pot)
         tab_classi.append({
             "classe": cl, "combo": len(rs), "peso": round(sum(r["peso"] or 1 for r in rs), 2),
             "freq": f, "ev_medio": {k: round(sum(v) / len(v), 3) for k, v in ev.items()},
+            "eqr": q, "pot_share": sh,
+            # EQR se tutta la classe prendesse quell'azione (EV dell'azione, pesi = combo)
+            "eqr_per_azione": {a: q2 for a in azioni
+                               for q2 in [realizzazione([{**r, "ev_tot": r["ev_az"].get(a, 0.0 if a.lower().startswith("fold") else None)} for r in rs], [], pot)[0]]
+                               if q2 is not None},
         })
 
     # più vicine al 50/50 per prime
@@ -225,9 +285,14 @@ def analizza(combos, board):
             "segnali": segnali,
         })
 
+    rq, rsh = realizzazione(righe, azioni, pot)
     return {
         "board": board_texture(board),
         "azioni": azioni,
+        "pot": pot,
+        "realizzazione_range": {"eqr": rq, "pot_share": rsh,
+                                # range che prende davvero ogni azione (pesi = combo × frequenza)
+                                "per_azione": {a: realizzazione(righe, azioni, pot, a)[0] for a in azioni}},
         "strategia_totale": tot,
         "combo_analizzate": len(righe),
         "classi": tab_classi,
@@ -246,11 +311,24 @@ def stampa_markdown(res):
            f"{res['combo_analizzate']} combo", "",
            "## Strategia totale", "| " + " | ".join(az) + " |", "|" + "---|" * len(az),
            "| " + " | ".join(f"{res['strategia_totale'][a]}%" for a in az) + " |", "",
-           "## Per classe di mano", "| Classe | Combo | " + " | ".join(az) + " | EV medio |",
-           "|---|---|" + "---|" * len(az) + "---|"]
+           ]
+    pc = lambda x: "–" if x is None else f"{x * 100:.0f}%"
+    rr = res.get("realizzazione_range") or {}
+    con_eqr = res.get("pot") and rr.get("pot_share") is not None
+    if con_eqr:
+        out += ["## Realizzazione dell'equity",
+                f"Range: EQR {pc(rr['eqr'])} · pot share {pc(rr['pot_share'])} (pot {res['pot']} bb). "
+                "Per azione (combo che la prendono): " + " · ".join(f"{a} {pc(v)}" for a, v in rr["per_azione"].items()), ""]
+    elif res.get("pot"):
+        out += ["## Realizzazione dell'equity", "Servono EV ed equity per combo nel file: qui mancano.", ""]
+    out += ["## Per classe di mano", "| Classe | Combo | " + " | ".join(az) + " | EV medio |" + (" EQR | Pot share | EQR per azione |" if con_eqr else ""),
+            "|---|---|" + "---|" * len(az) + "---|" + ("---|---|---|" if con_eqr else "")]
     for c in res["classi"]:
         ev = ", ".join(f"{k} {v}" for k, v in c["ev_medio"].items()) or "-"
-        out.append(f"| {c['classe']} | {c['combo']} | " + " | ".join(f"{c['freq'][a]}%" for a in az) + f" | {ev} |")
+        riga = f"| {c['classe']} | {c['combo']} | " + " | ".join(f"{c['freq'][a]}%" for a in az) + f" | {ev} |"
+        if con_eqr:
+            riga += f" {pc(c['eqr'])} | {pc(c['pot_share'])} | " + (", ".join(f"{a} {pc(v)}" for a, v in c["eqr_per_azione"].items()) or "–") + " |"
+        out.append(riga)
     out += ["", f"## Mani miste (nessuna azione sopra {SOGLIA_MISTA:.0f}%): {len(res['mani_miste'])} combo"]
     if not res["mani_miste"]:
         out.append("Nessuna.")
@@ -284,6 +362,7 @@ def main():
     ap.add_argument("--csv")
     ap.add_argument("--azione", action="append", default=[])
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--pot", type=float, help="pot del nodo in bb: attiva realizzazione (EQR) e pot share")
     a = ap.parse_args()
     if a.csv:
         combos = leggi_csv(a.csv)
@@ -291,7 +370,7 @@ def main():
         combos = leggi_range_azioni(a.azione)
     else:
         ap.error("serve --csv oppure almeno un --azione")
-    res = analizza(combos, a.board)
+    res = analizza(combos, a.board, a.pot)
     print(json.dumps(res, indent=2, ensure_ascii=False) if a.json else stampa_markdown(res))
 
 
